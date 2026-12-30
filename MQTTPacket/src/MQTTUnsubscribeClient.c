@@ -147,8 +147,7 @@ int32_t MQTTDeserialize_unsuback(unsigned short* packetid, unsigned char* buf, i
 		                       maxcount, count, reasonCodes, buf, buflen);
 #else
 	rc = MQTTDeserialize_ack(&type, &dup, packetid, buf, buflen);
-	if (type == UNSUBACK)
-		rc = 1;
+	rc = (rc == 1 && type == UNSUBACK) ? 1 : 0;
 #endif
 	FUNC_EXIT_RC(rc);
 	return rc;
