@@ -37,23 +37,53 @@ const char* MQTTPacket_getName(unsigned short packetid)
 int MQTTStringFormat_connect(char* strbuf, int strbuflen, MQTTPacket_connectData* data)
 {
 	int strindex = 0;
+	int rc = 0;
 
-	strindex = snprintf(strbuf, strbuflen,
+	if (strbuflen <= 0)
+		return 0;
+
+	rc = snprintf(strbuf, strbuflen,
 			"CONNECT MQTT version %d, client id %.*s, clean session %d, keep alive %d",
 			(int)data->MQTTVersion, (int) data->clientID.lenstring.len, data->clientID.lenstring.data,
 			(int)data->cleansession, data->keepAliveInterval);
+	if (rc < 0)
+		return rc;
+	if (rc >= strbuflen)
+		return strbuflen - 1;
+	strindex = rc;
 	if (data->willFlag)
-		strindex += snprintf(&strbuf[strindex], strbuflen - strindex,
+	{
+		rc = snprintf(&strbuf[strindex], strbuflen - strindex,
 				", will QoS %d, will retain %d, will topic %.*s, will message %.*s",
 				data->will.qos, data->will.retained,
 				(int) data->will.topicName.lenstring.len, data->will.topicName.lenstring.data,
 				(int) data->will.message.lenstring.len, data->will.message.lenstring.data);
+		if (rc < 0)
+			return rc;
+		if (rc >= strbuflen - strindex)
+			return strbuflen - 1;
+		strindex += rc;
+	}
 	if (data->username.lenstring.data && data->username.lenstring.len > 0)
-		strindex += snprintf(&strbuf[strindex], strbuflen - strindex,
+	{
+		rc = snprintf(&strbuf[strindex], strbuflen - strindex,
 				", user name %.*s", (int) data->username.lenstring.len, data->username.lenstring.data);
+		if (rc < 0)
+			return rc;
+		if (rc >= strbuflen - strindex)
+			return strbuflen - 1;
+		strindex += rc;
+	}
 	if (data->password.lenstring.data && data->password.lenstring.len > 0)
-		strindex += snprintf(&strbuf[strindex], strbuflen - strindex,
+	{
+		rc = snprintf(&strbuf[strindex], strbuflen - strindex,
 				", password %.*s", (int) data->password.lenstring.len, data->password.lenstring.data);
+		if (rc < 0)
+			return rc;
+		if (rc >= strbuflen - strindex)
+			return strbuflen - 1;
+		strindex += rc;
+	}
 	return strindex;
 }
 
@@ -79,9 +109,27 @@ int MQTTStringFormat_publish(char* strbuf, int strbuflen, unsigned char dup, int
 
 int MQTTStringFormat_ack(char* strbuf, int strbuflen, unsigned char packettype, unsigned char dup, unsigned short packetid)
 {
-	int strindex = snprintf(strbuf, strbuflen, "%s, packet id %d", MQTTPacket_names[packettype], packetid);
+	int strindex = 0;
+	int rc = 0;
+
+	if (strbuflen <= 0)
+		return 0;
+
+	rc = snprintf(strbuf, strbuflen, "%s, packet id %d", MQTTPacket_names[packettype], packetid);
+	if (rc < 0)
+		return rc;
+	if (rc >= strbuflen)
+		return strbuflen - 1;
+	strindex = rc;
 	if (dup)
-		strindex += snprintf(strbuf + strindex, strbuflen - strindex, ", dup %d", dup);
+	{
+		rc = snprintf(strbuf + strindex, strbuflen - strindex, ", dup %d", dup);
+		if (rc < 0)
+			return rc;
+		if (rc >= strbuflen - strindex)
+			return strbuflen - 1;
+		strindex += rc;
+	}
 	return strindex;
 }
 
@@ -262,7 +310,8 @@ char* MQTTFormat_toServerString(char* strbuf, int strbuflen, unsigned char* buf,
 		strindex = snprintf(strbuf, strbuflen, "%s", MQTTPacket_names[header.bits.type]);
 		break;
 	}
-	strbuf[strbuflen] = '\0';
+	if (strbuflen > 0)
+		strbuf[strbuflen - 1] = '\0';
 	return strbuf;
 }
 #endif
