@@ -24,6 +24,7 @@
 
 #include "StackTrace.h"
 
+#include <stdint.h>
 #include <string.h>
 
 
@@ -40,16 +41,25 @@ int32_t MQTTV5Serialize_publishLength(int qos, MQTTString topicName, int payload
 int32_t MQTTSerialize_publishLength(int qos, MQTTString topicName, int payloadlen)
 #endif
 {
-	int32_t len = 0;
+	int32_t topic_len = MQTTstrlen(topicName);
+	int32_t fixed = 2 + (qos > 0 ? 2 : 0); /* topic length + optional packetid */
+	int32_t props_len = 0;
 
-	len += 2 + MQTTstrlen(topicName) + payloadlen;
-	if (qos > 0)
-		len += 2; /* packetid */
 #if defined(MQTTV5)
 	if (properties)
-		len += MQTTProperties_len(properties);
+	{
+		props_len = MQTTProperties_len(properties);
+		if (props_len < 0)
+			return -1;
+	}
 #endif
-	return len;
+	if (payloadlen < 0 || topic_len < 0 ||
+	    fixed > INT32_MAX - 5 - props_len ||
+	    topic_len > INT32_MAX - 5 - fixed - props_len ||
+	    payloadlen > INT32_MAX - 5 - fixed - props_len - topic_len)
+		return -1;
+
+	return fixed + props_len + topic_len + payloadlen;
 }
 
 
@@ -86,11 +96,18 @@ int32_t MQTTSerialize_publish(unsigned char* buf, int32_t buflen, unsigned char 
 	int32_t rc = 0;
 
 	FUNC_ENTRY;
+	if (payloadlen < 0 || (payloadlen > 0 && payload == NULL))
+		goto exit;
+
 #if defined(MQTTV5)
-	if (MQTTPacket_len(rem_len = MQTTV5Serialize_publishLength(qos, topicName, payloadlen, properties)) > buflen)
+	rem_len = MQTTV5Serialize_publishLength(qos, topicName, payloadlen, properties);
 #else
-	if (MQTTPacket_len(rem_len = MQTTSerialize_publishLength(qos, topicName, payloadlen)) > buflen)
+	rem_len = MQTTSerialize_publishLength(qos, topicName, payloadlen);
 #endif
+	if (rem_len < 0)
+		goto exit;
+
+	if (MQTTPacket_len(rem_len) > buflen)
 	{
 		rc = MQTTPACKET_BUFFER_TOO_SHORT;
 		goto exit;
@@ -114,8 +131,11 @@ int32_t MQTTSerialize_publish(unsigned char* buf, int32_t buflen, unsigned char 
 		goto exit;
 #endif
 
-	memcpy(ptr, payload, payloadlen);
-	ptr += payloadlen;
+	if (payloadlen > 0)
+	{
+		memcpy(ptr, payload, payloadlen);
+		ptr += payloadlen;
+	}
 
 	rc = ptr - buf;
 
